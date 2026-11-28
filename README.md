@@ -5,6 +5,8 @@
 [![Test](https://github.com/stader-labs/ethx/actions/workflows/ci-image.yml/badge.svg)](https://github.com/stader-labs/ethx/actions/workflows/ci-image.yml)
 [![codecov](https://codecov.io/gh/stader-labs/ethx/graph/badge.svg?token=PWU803B3QS)](https://codecov.io/gh/stader-labs/ethx)
 
+<a href="https://gliese.io/protocols/stader?ref=badge"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.gliese.io/badge/protocol/stader.svg?theme=dark"><img alt="Stader control status | Gliese Watch" src="https://api.gliese.io/badge/protocol/stader.svg?theme=light" width="250" height="54"></picture></a>
+
 # Overview
 
 ETHx is a multi pool architecture for node operations, designed for decentralization, scalability, and resilience. This design is integral to our ability to democratize node operations and adapt to increasing demand.
