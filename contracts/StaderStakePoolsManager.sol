@@ -36,6 +36,7 @@ contract StaderStakePoolsManager is
     IStaderConfig public staderConfig;
     uint256 public lastExcessETHDepositBlock;
     uint256 public excessETHDepositCoolDown;
+    bool public override depositsPaused;
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
@@ -147,10 +148,12 @@ contract StaderStakePoolsManager is
 
     // returns the amount of max deposit limit based on vault health
     function maxDeposit() public view override returns (uint256) {
+        if (depositsPaused) return 0;
         return isVaultHealthy() ? staderConfig.getMaxDepositAmount() : 0;
     }
 
     function minDeposit() public view override returns (uint256) {
+        if (depositsPaused) return 0;
         return isVaultHealthy() ? staderConfig.getMinDepositAmount() : 0;
     }
 
@@ -175,6 +178,7 @@ contract StaderStakePoolsManager is
         address _receiver,
         string calldata _referralId
     ) external payable override whenNotPaused returns (uint256 _shares) {
+        if (depositsPaused) revert DepositsPaused();
         _shares = deposit(_receiver);
         emit DepositReferral(msg.sender, _receiver, msg.value, _shares, _referralId);
     }
@@ -185,6 +189,7 @@ contract StaderStakePoolsManager is
      * @return shares amount of ETHx token minted and sent to receiver
      */
     function deposit(address _receiver) public payable override whenNotPaused returns (uint256) {
+        if (depositsPaused) revert DepositsPaused();
         uint256 assets = msg.value;
         if (assets > maxDeposit() || assets < minDeposit()) {
             revert InvalidDepositAmount();
@@ -278,6 +283,14 @@ contract StaderStakePoolsManager is
      */
     function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _unpause();
+    }
+
+    /// @notice pause/unpause new ETH deposits; withdraw, finalize and reward flows are not affected
+    /// @dev Manager-only; reversible
+    function setDepositsPaused(bool _paused) external override {
+        UtilLib.onlyManagerRole(msg.sender, staderConfig);
+        depositsPaused = _paused;
+        emit DepositsPausedSet(_paused);
     }
 
     /**

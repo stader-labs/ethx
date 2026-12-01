@@ -15,6 +15,8 @@ import "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.so
 import "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
 
 contract StaderStakePoolManagerTest is Test {
+    event DepositsPausedSet(bool paused);
+
     using Math for uint256;
     address staderAdmin;
     address staderManager;
@@ -291,6 +293,40 @@ contract StaderStakePoolManagerTest is Test {
         assertEq(stakePoolManager.deposit{ value: 100 ether }(receiver), 100 ether);
         assertEq(ethX.balanceOf(receiver), 100 ether);
         assertEq(address(stakePoolManager).balance, 100 ether);
+    }
+
+    function test_setDepositsPaused() public {
+        address receiver = vm.addr(110);
+        assertEq(stakePoolManager.depositsPaused(), false);
+
+        // only manager
+        vm.expectRevert(UtilLib.CallerNotManager.selector);
+        stakePoolManager.setDepositsPaused(true);
+
+        vm.expectEmit(true, true, true, true, address(stakePoolManager));
+        emit DepositsPausedSet(true);
+        vm.prank(staderManager);
+        stakePoolManager.setDepositsPaused(true);
+        assertEq(stakePoolManager.depositsPaused(), true);
+        assertEq(stakePoolManager.maxDeposit(), 0);
+        assertEq(stakePoolManager.minDeposit(), 0);
+
+        vm.expectRevert(IStaderStakePoolManager.DepositsPaused.selector);
+        stakePoolManager.deposit{ value: 100 ether }(receiver);
+        vm.expectRevert(IStaderStakePoolManager.DepositsPaused.selector);
+        stakePoolManager.deposit{ value: 100 ether }(receiver, "ref");
+
+        // contract itself is not paused, so withdraw funding and reward inflows keep working
+        assertEq(stakePoolManager.paused(), false);
+        assertEq(stakePoolManager.isVaultHealthy(), true);
+        stakePoolManager.receiveWithdrawVaultUserShare{ value: 1 ether }();
+        assertEq(address(stakePoolManager).balance, 1 ether);
+
+        // reversible
+        vm.prank(staderManager);
+        stakePoolManager.setDepositsPaused(false);
+        assertEq(stakePoolManager.maxDeposit(), 10000 ether);
+        assertEq(stakePoolManager.deposit{ value: 100 ether }(receiver), 100 ether);
     }
 
     function test_MinMaxDeposit() public {

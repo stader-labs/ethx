@@ -11,6 +11,7 @@ interface IStaderStakePoolManager {
     error PoolIdDoesNotExit();
     error CooldownNotComplete();
     error UnsupportedOperationInSafeMode();
+    error DepositsPaused();
 
     // Events
     event UpdatedStaderConfig(address staderConfig);
@@ -29,6 +30,7 @@ interface IStaderStakePoolManager {
     event ETHTransferredToPool(uint256 indexed poolId, address poolAddress, uint256 validatorCount);
     event WithdrawVaultUserShareReceived(uint256 amount);
     event UpdatedExcessETHDepositCoolDown(uint256 excessETHDepositCoolDown);
+    event DepositsPausedSet(bool paused);
 
     function deposit(address _receiver, string calldata _referralId) external payable returns (uint256);
 
@@ -65,4 +67,8 @@ interface IStaderStakePoolManager {
     function depositETHOverTargetWeight() external;
 
     function isVaultHealthy() external view returns (bool);
+
+    function depositsPaused() external view returns (bool);
+
+    function setDepositsPaused(bool _paused) external;
 }

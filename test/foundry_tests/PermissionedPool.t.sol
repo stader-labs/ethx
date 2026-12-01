@@ -93,7 +93,7 @@ contract PermissionedPoolTest is Test {
         assertEq(address(permissionedPool.staderConfig()), address(staderConfig));
         assertEq(permissionedPool.protocolFee(), 500);
         assertEq(permissionedPool.operatorFee(), 500);
-        assertEq(permissionedPool.MAX_COMMISSION_LIMIT_BIPS(), 1500);
+        assertEq(permissionedPool.MAX_COMMISSION_LIMIT_BIPS(), 10_000);
         assertTrue(permissionedPool.hasRole(permissionedPool.DEFAULT_ADMIN_ROLE(), staderAdmin));
     }
 
@@ -207,6 +207,22 @@ contract PermissionedPoolTest is Test {
 
     function test_isExistingOperatory() public {
         assertEq(permissionedPool.isExistingOperator(address(this)), true);
+    }
+
+    // sunset: the whole user share can be routed to treasury, operators keep their commission
+    function test_setCommissionFeesFullCommission() public {
+        vm.startPrank(staderManager);
+        permissionedPool.setCommissionFees(9700, 300);
+        assertEq(permissionedPool.protocolFee(), 9700);
+        assertEq(permissionedPool.operatorFee(), 300);
+
+        permissionedPool.setCommissionFees(10_000, 0);
+        assertEq(permissionedPool.protocolFee(), 10_000);
+        assertEq(permissionedPool.operatorFee(), 0);
+
+        vm.expectRevert(IStaderPoolBase.InvalidCommission.selector);
+        permissionedPool.setCommissionFees(10_000, 1);
+        vm.stopPrank();
     }
 
     function test_setCommissionFees(uint64 protocolFee, uint64 operatorFee) public {

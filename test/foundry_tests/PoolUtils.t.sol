@@ -507,4 +507,50 @@ contract PoolUtilsTest is Test {
         assertEq(operatorShareP2, 0.04 ether);
         assertEq(protocolShareP2, 0.06 ether);
     }
+
+    // sunset: 97% protocol and 3% operator fee leaves nothing for users
+    function testCalculateRewardShare97_3_0() public {
+        address permissionedPool = vm.addr(105);
+        address permissionedNodeRegistry = vm.addr(106);
+        vm.mockCall(
+            address(permissionedPool),
+            abi.encodeWithSelector(IStaderPoolBase.getNodeRegistry.selector),
+            abi.encode(permissionedNodeRegistry)
+        );
+        vm.mockCall(
+            address(permissionedPool),
+            abi.encodeWithSelector(IStaderPoolBase.protocolFee.selector),
+            abi.encode(9700)
+        );
+
+        vm.mockCall(
+            address(permissionedPool),
+            abi.encodeWithSelector(IStaderPoolBase.operatorFee.selector),
+            abi.encode(300)
+        );
+
+        vm.mockCall(
+            address(permissionedNodeRegistry),
+            abi.encodeWithSelector(INodeRegistry.POOL_ID.selector),
+            abi.encode(2)
+        );
+
+        vm.mockCall(
+            address(permissionedNodeRegistry),
+            abi.encodeWithSelector(INodeRegistry.getCollateralETH.selector),
+            abi.encode(0)
+        );
+
+        vm.startPrank(staderAdmin);
+        poolUtils.addNewPool(2, permissionedPool);
+
+        (uint256 userShareP2, uint256 operatorShareP2, uint256 protocolShareP2) = poolUtils.calculateRewardShare(
+            2,
+            1 ether
+        );
+
+        assertEq(userShareP2, 0);
+        assertEq(operatorShareP2, 0.03 ether);
+        assertEq(protocolShareP2, 0.97 ether);
+    }
 }
