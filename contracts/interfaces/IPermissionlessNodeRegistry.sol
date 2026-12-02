@@ -85,6 +85,8 @@ interface IPermissionlessNodeRegistry {
 
     function setOperatorNonTerminalKeysCount(uint256 _operatorId, uint64 _nonTerminalKeysCount) external;
 
+    function markInitializedValidatorsInvalid(bytes[] calldata _pubkeys) external;
+
     function pause() external;
 
     function unpause() external;
