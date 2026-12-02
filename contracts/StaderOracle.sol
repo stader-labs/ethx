@@ -67,6 +67,11 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
     bytes32 public constant VALIDATOR_VERIFICATION_DETAIL_UF = keccak256("VALIDATOR_VERIFICATION_DETAIL_UF");
     mapping(bytes32 => uint256) public updateFrequencyMap;
 
+    // when true, the ETHx exchange rate stays at its last reported value
+    bool public override exchangeRateFrozen;
+    // when true, the SD price stays at its last reported value
+    bool public override sdPriceFrozen;
+
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {
         _disableInitializers();
@@ -133,7 +138,15 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
     /// @inheritdoc IStaderOracle
     function submitExchangeRateData(
         ExchangeRate calldata _exchangeRate
-    ) external override trustedNodeOnly checkMinTrustedNodes checkERInspectionMode whenNotPaused {
+    )
+        external
+        override
+        trustedNodeOnly
+        checkMinTrustedNodes
+        checkERInspectionMode
+        whenNotPaused
+        whenExchangeRateNotFrozen
+    {
         if (isPORFeedBasedERData) {
             revert InvalidERDataSource();
         }
@@ -179,7 +192,7 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
     }
 
     /// @inheritdoc IStaderOracle
-    function updateERFromPORFeed() external override checkERInspectionMode whenNotPaused {
+    function updateERFromPORFeed() external override checkERInspectionMode whenNotPaused whenExchangeRateNotFrozen {
         if (!isPORFeedBasedERData) {
             revert InvalidERDataSource();
         }
@@ -191,7 +204,7 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
      * @notice update the exchange rate when er change limit crossed, after verifying `inspectionModeExchangeRate` data
      * @dev `erInspectionMode` must be true to call this function
      */
-    function closeERInspectionMode() external override whenNotPaused {
+    function closeERInspectionMode() external override whenNotPaused whenExchangeRateNotFrozen {
         if (!erInspectionMode) {
             revert ERChangeLimitNotCrossed();
         }
@@ -284,7 +297,9 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
         }
     }
 
-    function submitSDPrice(SDPriceData calldata _sdPriceData) external override trustedNodeOnly checkMinTrustedNodes {
+    function submitSDPrice(
+        SDPriceData calldata _sdPriceData
+    ) external override trustedNodeOnly checkMinTrustedNodes whenSDPriceNotFrozen {
         if (_sdPriceData.reportingBlockNumber >= block.number) {
             revert ReportingFutureBlockData();
         }
@@ -590,6 +605,20 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
         emit SafeModeDisabled();
     }
 
+    /// @inheritdoc IStaderOracle
+    function setExchangeRateFrozen(bool _frozen) external override {
+        UtilLib.onlyManagerRole(msg.sender, staderConfig);
+        exchangeRateFrozen = _frozen;
+        emit ExchangeRateFrozenSet(_frozen);
+    }
+
+    /// @inheritdoc IStaderOracle
+    function setSDPriceFrozen(bool _frozen) external override {
+        UtilLib.onlyManagerRole(msg.sender, staderConfig);
+        sdPriceFrozen = _frozen;
+        emit SDPriceFrozenSet(_frozen);
+    }
+
     function updateTrustedNodeChangeCoolingPeriod(uint256 _trustedNodeChangeCoolingPeriod) external {
         UtilLib.onlyManagerRole(msg.sender, staderConfig);
         trustedNodeChangeCoolingPeriod = _trustedNodeChangeCoolingPeriod;
@@ -801,6 +830,20 @@ contract StaderOracle is IStaderOracle, AccessControlUpgradeable, PausableUpgrad
      */
     function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _unpause();
+    }
+
+    modifier whenSDPriceNotFrozen() {
+        if (sdPriceFrozen) {
+            revert SDPriceFrozen();
+        }
+        _;
+    }
+
+    modifier whenExchangeRateNotFrozen() {
+        if (exchangeRateFrozen) {
+            revert ExchangeRateFrozen();
+        }
+        _;
     }
 
     modifier checkERInspectionMode() {

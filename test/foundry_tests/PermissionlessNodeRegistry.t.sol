@@ -411,6 +411,61 @@ contract PermissionlessNodeRegistryTest is Test {
         vm.stopPrank();
     }
 
+    function test_markInitializedValidatorsInvalid() public {
+        (
+            bytes[] memory pubkeys,
+            bytes[] memory preDepositSignature,
+            bytes[] memory depositSignature
+        ) = getValidatorKeys();
+
+        vm.startPrank(operator);
+        vm.deal(operator, 100 ether);
+        nodeRegistry.onboardNodeOperator(true, "testOP", payable(address(this)));
+        nodeRegistry.addValidatorKeys{ value: 12 ether }(pubkeys, preDepositSignature, depositSignature);
+        vm.stopPrank();
+
+        // key 0 passes verification, keys 1 and 2 stay initialized
+        bytes[] memory readyToDepositKeys = new bytes[](1);
+        readyToDepositKeys[0] = pubkeys[0];
+        vm.prank(address(staderOracle));
+        nodeRegistry.markValidatorReadyToDeposit(readyToDepositKeys, new bytes[](0), new bytes[](0));
+
+        bytes[] memory stuckKeys = new bytes[](1);
+        stuckKeys[0] = pubkeys[1];
+        uint256 stuckValidatorId = nodeRegistry.validatorIdByPubkey(stuckKeys[0]);
+        address rewardsCollector = staderConfig.getOperatorRewardsCollector();
+        uint256 registryBalanceBefore = address(nodeRegistry).balance;
+        uint256 collectorBalanceBefore = rewardsCollector.balance;
+
+        // only manager
+        vm.expectRevert(UtilLib.CallerNotManager.selector);
+        nodeRegistry.markInitializedValidatorsInvalid(stuckKeys);
+
+        // works while the registry is paused
+        vm.startPrank(staderManager);
+        nodeRegistry.pause();
+        nodeRegistry.markInitializedValidatorsInvalid(stuckKeys);
+        vm.stopPrank();
+
+        (ValidatorStatus status, , , , , , , ) = nodeRegistry.validatorRegistry(stuckValidatorId);
+        require(status == ValidatorStatus.INVALID_SIGNATURE);
+        assertEq(address(nodeRegistry).balance, registryBalanceBefore - 3 ether);
+        assertEq(rewardsCollector.balance, collectorBalanceBefore + 3 ether);
+
+        // not possible twice, for a verified key or for an unknown key
+        vm.startPrank(staderManager);
+        vm.expectRevert(INodeRegistry.UNEXPECTED_STATUS.selector);
+        nodeRegistry.markInitializedValidatorsInvalid(stuckKeys);
+        vm.expectRevert(INodeRegistry.UNEXPECTED_STATUS.selector);
+        nodeRegistry.markInitializedValidatorsInvalid(readyToDepositKeys);
+        stuckKeys[0] = "unknown";
+        vm.expectRevert(INodeRegistry.UNEXPECTED_STATUS.selector);
+        nodeRegistry.markInitializedValidatorsInvalid(stuckKeys);
+        vm.stopPrank();
+        (status, , , , , , , ) = nodeRegistry.validatorRegistry(nodeRegistry.validatorIdByPubkey(pubkeys[0]));
+        require(status == ValidatorStatus.PRE_DEPOSIT);
+    }
+
     function test_withdrawnValidators() public {
         (
             bytes[] memory pubkeys,

@@ -26,7 +26,7 @@ contract PermissionlessPool is IStaderPoolBase, AccessControlUpgradeable, Reentr
     /// @inheritdoc IStaderPoolBase
     uint256 public override operatorFee;
 
-    uint256 public constant MAX_COMMISSION_LIMIT_BIPS = 1500;
+    uint256 public constant MAX_COMMISSION_LIMIT_BIPS = 10_000;
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor() {

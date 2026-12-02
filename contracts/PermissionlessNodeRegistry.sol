@@ -268,6 +268,26 @@ contract PermissionlessNodeRegistry is
     }
 
     /**
+     * @notice marks validators that never completed key verification as `INVALID_SIGNATURE`
+     * and moves the remaining collateral ETH to the operator's balance in the rewards collector
+     * @dev only `MANAGER` role, only works on validators in `INITIALIZED` status
+     * @param _pubkeys array of pubkeys of the validators
+     */
+    function markInitializedValidatorsInvalid(bytes[] calldata _pubkeys) external override nonReentrant {
+        UtilLib.onlyManagerRole(msg.sender, staderConfig);
+        uint256 pubkeysLength = _pubkeys.length;
+        for (uint256 i; i < pubkeysLength; ) {
+            uint256 validatorId = validatorIdByPubkey[_pubkeys[i]];
+            onlyInitializedValidator(validatorId);
+            handleInvalidSignature(validatorId);
+            emit ValidatorStatusMarkedAsInvalidSignature(_pubkeys[i], validatorId);
+            unchecked {
+                ++i;
+            }
+        }
+    }
+
+    /**
      * @notice handling of fully withdrawn validators
      * @dev list of pubkeys reported by oracle
      * @param  _pubkeys array of withdrawn validators pubkey
