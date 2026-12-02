@@ -787,6 +787,130 @@ contract StaderOracleTest is Test {
         assertEq(address(permissionlessSP).balance, amount);
     }
 
+    function test_setExchangeRateFrozen() public {
+        ExchangeRate memory erData = ExchangeRate({
+            reportingBlockNumber: 7200,
+            totalETHBalance: 101,
+            totalETHXSupply: 100
+        });
+        address trustedNode1 = vm.addr(701);
+        address trustedNode2 = vm.addr(702);
+        address trustedNode3 = vm.addr(703);
+        vm.startPrank(staderManager);
+        staderOracle.addTrustedNode(trustedNode1);
+        staderOracle.addTrustedNode(trustedNode2);
+        staderOracle.addTrustedNode(trustedNode3);
+        vm.stopPrank();
+        vm.roll(7205);
+
+        // first report goes through
+        vm.prank(trustedNode1);
+        staderOracle.submitExchangeRateData(erData);
+        vm.prank(trustedNode2);
+        staderOracle.submitExchangeRateData(erData);
+        (uint256 reportingBlockNum, uint256 totalEthBalance, uint256 totalEthxSupply) = staderOracle.exchangeRate();
+        assertEq(reportingBlockNum, 7200);
+        assertEq(totalEthBalance, 101);
+        assertEq(totalEthxSupply, 100);
+
+        // only manager can freeze
+        assertFalse(staderOracle.exchangeRateFrozen());
+        vm.expectRevert(UtilLib.CallerNotManager.selector);
+        staderOracle.setExchangeRateFrozen(true);
+        vm.prank(staderManager);
+        staderOracle.setExchangeRateFrozen(true);
+        assertTrue(staderOracle.exchangeRateFrozen());
+
+        // no path can change the exchange rate while frozen
+        vm.roll(2 * 7200 + 5);
+        erData.reportingBlockNumber = 2 * 7200;
+        erData.totalETHBalance = 102;
+        vm.prank(trustedNode1);
+        vm.expectRevert(IStaderOracle.ExchangeRateFrozen.selector);
+        staderOracle.submitExchangeRateData(erData);
+        vm.expectRevert(IStaderOracle.ExchangeRateFrozen.selector);
+        staderOracle.updateERFromPORFeed();
+        vm.expectRevert(IStaderOracle.ExchangeRateFrozen.selector);
+        staderOracle.closeERInspectionMode();
+        (reportingBlockNum, totalEthBalance, totalEthxSupply) = staderOracle.exchangeRate();
+        assertEq(reportingBlockNum, 7200);
+        assertEq(totalEthBalance, 101);
+        assertEq(totalEthxSupply, 100);
+
+        // other reports are not affected
+        SDPriceData memory sdPriceData = SDPriceData({ reportingBlockNumber: 2 * 7200, sdPriceInETH: 1 });
+        vm.prank(trustedNode1);
+        staderOracle.submitSDPrice(sdPriceData);
+
+        // unfreeze and report again
+        vm.prank(staderManager);
+        staderOracle.setExchangeRateFrozen(false);
+        assertFalse(staderOracle.exchangeRateFrozen());
+        vm.prank(trustedNode1);
+        staderOracle.submitExchangeRateData(erData);
+        vm.prank(trustedNode2);
+        staderOracle.submitExchangeRateData(erData);
+        (reportingBlockNum, totalEthBalance, totalEthxSupply) = staderOracle.exchangeRate();
+        assertEq(reportingBlockNum, 2 * 7200);
+        assertEq(totalEthBalance, 102);
+    }
+
+    function test_setSDPriceFrozen() public {
+        address trustedNode1 = vm.addr(701);
+        address trustedNode2 = vm.addr(702);
+        address trustedNode3 = vm.addr(703);
+        vm.startPrank(staderManager);
+        staderOracle.addTrustedNode(trustedNode1);
+        staderOracle.addTrustedNode(trustedNode2);
+        staderOracle.addTrustedNode(trustedNode3);
+        vm.stopPrank();
+        vm.roll(7205);
+
+        // first price goes through
+        SDPriceData memory sdPriceData = SDPriceData({ reportingBlockNumber: 7200, sdPriceInETH: 5 });
+        vm.prank(trustedNode1);
+        staderOracle.submitSDPrice(sdPriceData);
+        vm.prank(trustedNode2);
+        staderOracle.submitSDPrice(sdPriceData);
+        assertEq(staderOracle.getSDPriceInETH(), 5);
+
+        // only manager can freeze
+        assertFalse(staderOracle.sdPriceFrozen());
+        vm.expectRevert(UtilLib.CallerNotManager.selector);
+        staderOracle.setSDPriceFrozen(true);
+        vm.prank(staderManager);
+        staderOracle.setSDPriceFrozen(true);
+        assertTrue(staderOracle.sdPriceFrozen());
+
+        // the SD price cannot change while frozen
+        vm.roll(2 * 7200 + 5);
+        sdPriceData.reportingBlockNumber = 2 * 7200;
+        sdPriceData.sdPriceInETH = 9;
+        vm.prank(trustedNode1);
+        vm.expectRevert(IStaderOracle.SDPriceFrozen.selector);
+        staderOracle.submitSDPrice(sdPriceData);
+        assertEq(staderOracle.getSDPriceInETH(), 5);
+
+        // the exchange rate report is not affected
+        ExchangeRate memory erData = ExchangeRate({
+            reportingBlockNumber: 2 * 7200,
+            totalETHBalance: 101,
+            totalETHXSupply: 100
+        });
+        vm.prank(trustedNode1);
+        staderOracle.submitExchangeRateData(erData);
+
+        // unfreeze and report again
+        vm.prank(staderManager);
+        staderOracle.setSDPriceFrozen(false);
+        assertFalse(staderOracle.sdPriceFrozen());
+        vm.prank(trustedNode1);
+        staderOracle.submitSDPrice(sdPriceData);
+        vm.prank(trustedNode2);
+        staderOracle.submitSDPrice(sdPriceData);
+        assertEq(staderOracle.getSDPriceInETH(), 9);
+    }
+
     function test_submitExchangeRate() public {
         ExchangeRate memory erData = ExchangeRate({
             reportingBlockNumber: 100,
