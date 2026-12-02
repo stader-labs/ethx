@@ -92,7 +92,6 @@ interface IStaderOracle {
     error ERPermissibleChangeOutofBounds();
     error InsufficientTrustedNodes();
     error CooldownNotComplete();
-    error ExchangeRateFrozen();
 
     // Events
     event ERDataSourceToggled(bool isPORBasedERData);
@@ -176,7 +175,6 @@ interface IStaderOracle {
     );
     event SafeModeEnabled();
     event SafeModeDisabled();
-    event ExchangeRateFrozenSet(bool frozen);
     event UpdatedStaderConfig(address staderConfig);
     event TrustedNodeChangeCoolingPeriodUpdated(uint256 trustedNodeChangeCoolingPeriod);
 
@@ -276,10 +274,6 @@ interface IStaderOracle {
 
     function togglePORFeedBasedERData() external;
 
-    /// @notice freeze or unfreeze the ETHx exchange rate at its last reported value
-    /// @dev only `MANAGER` role, exchange rate updates revert while frozen
-    function setExchangeRateFrozen(bool _frozen) external;
-
     // getters
     function trustedNodeChangeCoolingPeriod() external view returns (uint256);
 
@@ -288,8 +282,6 @@ interface IStaderOracle {
     function erInspectionMode() external view returns (bool);
 
     function isPORFeedBasedERData() external view returns (bool);
-
-    function exchangeRateFrozen() external view returns (bool);
 
     function staderConfig() external view returns (IStaderConfig);
 
